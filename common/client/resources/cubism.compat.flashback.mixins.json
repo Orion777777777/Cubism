@@ -1,0 +1,14 @@
+{
+	"required": false,
+	"package": "dev.cubism.client.compat.flashback.mixin",
+	"plugin": "dev.cubism.compat.CompatMixinPlugin",
+	"compatibilityLevel": "JAVA_25",
+	"client": [
+		"ChunkMapInvoker",
+		"RecorderMixin",
+		"ReplayServerMixin"
+	],
+	"injectors": {
+		"defaultRequire": 1
+	}
+}

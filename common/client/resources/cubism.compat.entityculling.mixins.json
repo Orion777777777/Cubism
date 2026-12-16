@@ -1,0 +1,12 @@
+{
+	"required": false,
+	"package": "dev.cubism.client.compat.entityculling.mixin",
+	"plugin": "dev.cubism.compat.CompatMixinPlugin",
+	"compatibilityLevel": "JAVA_25",
+	"client": [
+		"CullTaskMixin"
+	],
+	"injectors": {
+		"defaultRequire": 1
+	}
+}

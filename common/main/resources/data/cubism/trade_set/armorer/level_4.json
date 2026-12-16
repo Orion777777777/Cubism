@@ -1,0 +1,9 @@
+{
+  "amount": 1,
+  "trades": [
+    "cubism:armorer/wayfinder_trim",
+    "cubism:armorer/raiser_trim",
+    "cubism:armorer/shaper_trim",
+    "cubism:armorer/host_trim"
+  ]
+}

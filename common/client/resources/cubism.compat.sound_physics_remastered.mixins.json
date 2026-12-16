@@ -1,0 +1,14 @@
+{
+	"required": false,
+	"package": "dev.cubism.client.compat.sound_physics_remastered.mixin",
+	"plugin": "dev.cubism.compat.CompatMixinPlugin",
+	"compatibilityLevel": "JAVA_25",
+	"client": [
+		"ClonedClientLevelMixin",
+		"SoundPhysicsMixin",
+		"UnsafeClientLevelMixin"
+	],
+	"injectors": {
+		"defaultRequire": 1
+	}
+}

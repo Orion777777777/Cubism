@@ -1,0 +1,12 @@
+{
+	"required": false,
+	"package": "dev.cubism.client.compat.lambdabettergrass.mixin",
+	"plugin": "dev.cubism.compat.CompatMixinPlugin",
+	"compatibilityLevel": "JAVA_25",
+	"client": [
+		"LBGBakedModelMixin"
+	],
+	"injectors": {
+		"defaultRequire": 1
+	}
+}

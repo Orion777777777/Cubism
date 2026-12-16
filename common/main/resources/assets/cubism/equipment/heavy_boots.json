@@ -1,0 +1,14 @@
+{
+  "layers": {
+    "humanoid": [
+      {
+        "texture": "cubism:heavy_boots"
+      }
+    ],
+    "humanoid_baby": [
+      {
+        "texture": "cubism:heavy_boots"
+      }
+    ]
+  }
+}

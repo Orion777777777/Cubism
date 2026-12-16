@@ -1,0 +1,17 @@
+{
+  "values": [
+    "minecraft:slime_block",
+    "minecraft:honey_block",
+    "minecraft:ice",
+    "minecraft:packed_ice",
+    "minecraft:blue_ice",
+    "minecraft:frosted_ice",
+    "minecraft:soul_sand",
+    "minecraft:soul_soil",
+    "minecraft:magma_block",
+    "minecraft:hay_block",
+    "minecraft:powder_snow",
+    "minecraft:redstone_ore",
+    "minecraft:deepslate_redstone_ore"
+  ]
+}

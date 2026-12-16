@@ -1,0 +1,19 @@
+{
+	"required": false,
+	"package": "dev.cubism.client.compat.iris.mixin",
+	"plugin": "dev.cubism.compat.CompatMixinPlugin",
+	"compatibilityLevel": "JAVA_25",
+	"client": [
+		"IrisCelestialUniformsMixin",
+		"IrisCrossingMatrixMixin",
+		"IrisCrossingPositionMixin",
+		"IrisShaderBindingsMixin",
+		"IrisIncludeGraphMixin",
+		"IrisShadowMatricesMixin",
+		"IrisShaderPackMixin",
+		"IrisShadowRendererMixin"
+	],
+	"injectors": {
+		"defaultRequire": 1
+	}
+}

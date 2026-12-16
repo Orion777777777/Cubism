@@ -1,0 +1,15 @@
+{
+	"required": false,
+	"package": "dev.cubism.client.compat.xaerominimap.mixin",
+	"plugin": "dev.cubism.compat.CompatMixinPlugin",
+	"compatibilityLevel": "JAVA_25",
+	"client": [
+		"EntityUtilsMixin",
+		"WaypointTeleportMixin",
+		"WaypointWorldRendererMixin",
+		"WaypointWorldRenderReaderMixin"
+	],
+	"injectors": {
+		"defaultRequire": 1
+	}
+}

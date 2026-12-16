@@ -1,0 +1,24 @@
+{
+	"required": false,
+	"package": "dev.cubism.client.compat.voxy.mixin",
+	"plugin": "dev.cubism.compat.CompatMixinPlugin",
+	"compatibilityLevel": "JAVA_25",
+	"client": [
+		"VoxyBiomeGapMixin",
+		"VoxyBoundStoreMixin",
+		"VoxyIngestMixin",
+		"VoxyLightMapHelperMixin",
+		"VoxyPipelineMixin",
+		"VoxyPreviousMatrixMixin",
+		"VoxyReadyColumnsMixin",
+		"VoxyRenderDistanceTrackerAccessor",
+		"VoxyRenderSystemMixin",
+		"VoxySectionManagerMixin",
+		"VoxySectionRendererMixin",
+		"VoxyShaderLoaderMixin",
+		"VoxyViewportSelectorMixin"
+	],
+	"injectors": {
+		"defaultRequire": 1
+	}
+}

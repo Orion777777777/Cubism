@@ -1,0 +1,12 @@
+{
+	"required": false,
+	"package": "dev.cubism.compat.voicechat.mixin",
+	"plugin": "dev.cubism.compat.CompatMixinPlugin",
+	"compatibilityLevel": "JAVA_25",
+	"mixins": [
+		"ServerPlayerManagerMixin"
+	],
+	"injectors": {
+		"defaultRequire": 1
+	}
+}

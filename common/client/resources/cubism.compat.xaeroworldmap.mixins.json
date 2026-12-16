@@ -1,0 +1,12 @@
+{
+	"required": false,
+	"package": "dev.cubism.client.compat.xaeroworldmap.mixin",
+	"plugin": "dev.cubism.compat.CompatMixinPlugin",
+	"compatibilityLevel": "JAVA_25",
+	"client": [
+		"EntityUtilMixin"
+	],
+	"injectors": {
+		"defaultRequire": 1
+	}
+}

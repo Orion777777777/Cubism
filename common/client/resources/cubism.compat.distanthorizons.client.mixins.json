@@ -1,0 +1,20 @@
+{
+	"required": false,
+	"package": "dev.cubism.client.compat.distanthorizons.mixin",
+	"plugin": "dev.cubism.compat.CompatMixinPlugin",
+	"compatibilityLevel": "JAVA_25",
+	"client": [
+		"BlazeTerrainRendererMixin",
+		"BlazeVanillaFadeRendererMixin",
+		"CloudRenderHandlerMixin",
+		"DhShaderManagerMixin",
+		"FrustumBoundsMixin",
+		"LodQuadTreeMixin",
+		"IrisDhCameraMixin",
+		"LodRendererMixin",
+		"RenderPassWrapperMixin"
+	],
+	"injectors": {
+		"defaultRequire": 1
+	}
+}

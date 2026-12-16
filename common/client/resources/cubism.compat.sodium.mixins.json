@@ -1,0 +1,21 @@
+{
+	"required": false,
+	"package": "dev.cubism.client.compat.sodium.mixin",
+	"plugin": "dev.cubism.compat.CompatMixinPlugin",
+	"compatibilityLevel": "JAVA_25",
+	"client": [
+		"ChunkBuilderMeshingTaskMixin",
+		"ChunkTrackerMixin",
+		"DefaultChunkRendererMixin",
+		"LevelSliceMixin",
+		"RenderSectionManagerMixin",
+		"ShaderChunkRendererMixin",
+		"ShaderManagerMixin",
+		"SodiumWorldRendererMixin",
+		"ViewportAccessor",
+		"VisibleChunkCollectorMixin"
+	],
+	"injectors": {
+		"defaultRequire": 1
+	}
+}

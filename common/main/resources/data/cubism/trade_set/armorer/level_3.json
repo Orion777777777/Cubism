@@ -1,0 +1,9 @@
+{
+  "amount": 1,
+  "trades": [
+    "cubism:armorer/sentry_trim",
+    "cubism:armorer/vex_trim",
+    "cubism:armorer/silence_trim",
+    "cubism:armorer/ward_trim"
+  ]
+}
