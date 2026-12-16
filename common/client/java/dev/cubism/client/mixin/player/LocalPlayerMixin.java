@@ -4,15 +4,16 @@ import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import dev.cubism.client.CubeFlight;
+import dev.cubism.client.TurnableAvatarState;
 import dev.cubism.seam.ItemAim;
 import dev.cubism.seam.SeamInteraction;
 import dev.cubism.cube.SeamLayout;
 import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.MoverType;
-import net.minecraft.world.entity.projectile.ProjectileUtil;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.EntityHitResult;
@@ -27,7 +28,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import java.util.function.Predicate;
 
 @Mixin(LocalPlayer.class)
-public abstract class LocalPlayerMixin extends LivingEntity implements ItemAim.Source {
+public abstract class LocalPlayerMixin extends LivingEntity implements ItemAim.Source, TurnableAvatarState {
 	protected LocalPlayerMixin(EntityType<? extends LivingEntity> type, Level level) {
 		super(type, level);
 	}
@@ -73,6 +74,21 @@ public abstract class LocalPlayerMixin extends LivingEntity implements ItemAim.S
 	public void turn(double xo, double yo) {
 		if (!CubeFlight.turn((LocalPlayer) (Object) this, xo, yo)) {
 			super.turn(xo, yo);
+		}
+	}
+
+	/**
+	 * Local helper for getInputVector being private
+	 */
+	private static Vec3 getInputVector(Vec3 relative, float motionScaler, float facing) {
+		double d0 = relative.lengthSqr();
+		if (d0 < 1.0E-7) {
+			return Vec3.ZERO;
+		} else {
+			Vec3 vec3 = (d0 > (double)1.0F ? relative.normalize() : relative).scale((double)motionScaler);
+			float f = Mth.sin(facing * ((float)Math.PI / 180F));
+			float f1 = Mth.cos(facing * ((float)Math.PI / 180F));
+			return new Vec3(vec3.x * (double)f1 - vec3.z * (double)f, vec3.y, vec3.z * (double)f1 + vec3.x * (double)f);
 		}
 	}
 

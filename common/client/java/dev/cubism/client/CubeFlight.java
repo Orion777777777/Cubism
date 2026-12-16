@@ -1016,7 +1016,8 @@ public final class CubeFlight {
 		// roll and the light of entities and the held item that turns with it, then eased it out.
 		screenUpO.set(turnLook(m, screenUpO));
 		syncedLook.set(look(player.getYRot(), player.getXRot()));
-		((TurnableAvatarState) player.avatarState()).cubism$turn(m, player.getBbHeight() / 2.0);
+		((TurnableAvatarState) player)
+				.cubism$turn(m, player.getBbHeight() / 2.0);
 		if (LoadTrace.active()) {
 			RECENT_TICKS.forEach(LoadTrace::event);
 			RECENT_TICKS.clear();

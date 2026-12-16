@@ -16,7 +16,7 @@ import net.minecraft.core.Direction;
 import net.minecraft.core.SectionPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.levelgen.NoiseBasedChunkGenerator;
-import net.minecraft.world.level.BlockAndLightGetter;
+import net.minecraft.world.level.BlockAndTintGetter;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.LightLayer;
 import net.minecraft.world.level.SignalGetter;
@@ -38,7 +38,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 @Mixin(Level.class)
-public abstract class LevelMixin implements CubeTimeLevel, BlockAndLightGetter, SignalGetter {
+public abstract class LevelMixin implements CubeTimeLevel, BlockAndTintGetter, SignalGetter {
 	@Shadow
 	private int skyDarken;
 
@@ -97,10 +97,25 @@ public abstract class LevelMixin implements CubeTimeLevel, BlockAndLightGetter, 
 	}
 
 	/** A daylight detector reads the sky of its own face. */
-	@WrapOperation(method = "tickBlockEntities", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/level/block/entity/TickingBlockEntity;tick()V"))
-	private void cubism$tickAtLocalTime(TickingBlockEntity ticker, Operation<Void> original) {
+	@WrapOperation(
+			method = "tickBlockEntities",
+			at = @At(
+					value = "INVOKE",
+					target = "Lnet/minecraft/world/level/block/entity/TickingBlockEntity;tick()V"
+			)
+	)
+	private void cubism$tickAtLocalTime(
+			TickingBlockEntity ticker,
+			Operation<Void> original
+	) {
 		BlockPos pos = ticker.getPos();
-		CubeTime.at((Level) (Object) this, pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5, () -> original.call(ticker));
+		CubeTime.at(
+				(Level) (Object) this,
+				pos.getX() + 0.5,
+				pos.getY() + 0.5,
+				pos.getZ() + 0.5,
+				() -> original.call(ticker)
+		);
 	}
 
 	/**
@@ -109,12 +124,15 @@ public abstract class LevelMixin implements CubeTimeLevel, BlockAndLightGetter, 
 	 */
 	@Override
 	public int getBrightness(LightLayer layer, BlockPos pos) {
-		return this.getLightEngine().getLayerListener(layer).getLightValue(this.cubism$lightOwner(pos));
+		return this.getLightEngine()
+				.getLayerListener(layer)
+				.getLightValue(this.cubism$lightOwner(pos));
 	}
 
 	@Override
 	public int getRawBrightness(BlockPos pos, int darkening) {
-		return this.getLightEngine().getRawBrightness(this.cubism$lightOwner(pos), darkening);
+		return this.getLightEngine()
+				.getRawBrightness(this.cubism$lightOwner(pos), darkening);
 	}
 
 	@Unique
@@ -137,6 +155,17 @@ public abstract class LevelMixin implements CubeTimeLevel, BlockAndLightGetter, 
 	private @Nullable SeamLayout cubism$serverSeams;
 	@Unique
 	private boolean cubism$seamsResolved;
+
+
+	@Unique
+	private int cubism$localSkyDarken(BlockPos pos) {
+		return CubeTime.darkenAt(
+				(Level) (Object) this,
+				pos.getX() + 0.5,
+				pos.getY() + 0.5,
+				pos.getZ() + 0.5
+		);
+	}
 
 	/**
 	 * Outside its wedge, a face region holds cleared air. On the server, blocks there read as the blocks of the face
@@ -334,7 +363,7 @@ public abstract class LevelMixin implements CubeTimeLevel, BlockAndLightGetter, 
 	@Unique
 	private boolean cubism$nearSeam(BlockPos pos) {
 		SeamLayout layout = this.cubism$serverSeams;
-		if (!layout.inRegion(pos.getX(), pos.getZ())) {
+		if (layout == null || !layout.inRegion(pos.getX(), pos.getZ())) {
 			return false;
 		}
 		return layout.pastWedge(layout.faceIndexAt(pos.getX()), pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5) >= -14.0;

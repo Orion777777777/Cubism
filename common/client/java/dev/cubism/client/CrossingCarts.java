@@ -7,12 +7,10 @@ import java.util.Map;
 import java.util.WeakHashMap;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
-import net.minecraft.client.renderer.entity.state.MinecartRenderState;
+import net.minecraft.client.renderer.entity.MinecartRenderer;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
-import net.minecraft.world.entity.vehicle.minecart.AbstractMinecart;
-import net.minecraft.world.entity.vehicle.minecart.NewMinecartBehavior;
-import net.minecraft.world.entity.vehicle.minecart.OldMinecartBehavior;
+import net.minecraft.world.entity.vehicle.AbstractMinecart;
 import net.minecraft.world.phys.Vec3;
 import org.jspecify.annotations.Nullable;
 
@@ -99,20 +97,44 @@ public final class CrossingCarts {
 	 * half a block back along the way at each crossing. Over the curve of an edge the model hangs along the up of the
 	 * curve instead, which is the same in both regions at the diagonal and the up of the face where the face is flat.
 	 */
+
 	public static @Nullable Vec3 curveOffset(Entity entity, float partialTicks) {
-		AbstractMinecart cart = entity instanceof AbstractMinecart self ? self : entity.getVehicle() instanceof AbstractMinecart vehicle ? vehicle : null;
+		AbstractMinecart cart = entity instanceof AbstractMinecart self
+				? self
+				: entity.getVehicle() instanceof AbstractMinecart vehicle
+				? vehicle
+				: null;
+
 		SeamLayout layout = cart == null ? null : SeamLayout.of(cart.level());
-		if (layout == null || !(cart.getBehavior() instanceof NewMinecartBehavior behavior)) {
+
+		if (layout == null) {
 			return null;
 		}
+
 		double halfHeight = cart.getBbHeight() / 2.0;
-		Vec3 middle = (behavior.cartHasPosRotLerp() ? behavior.getCartLerpPosition(partialTicks) : cart.getPosition(partialTicks)).add(0.0, halfHeight, 0.0);
+
+		Vec3 middle = cart.getPosition(partialTicks)
+				.add(0.0, halfHeight, 0.0);
+
 		int region = SeamInteraction.regionFace(layout, middle.x, middle.z);
-		Vec3 gravity = region < 0 || region == SeamLayout.SPACE ? null : layout.gravity.airGravity(middle.x, middle.y, middle.z, layout.edgeRounding());
+
+		Vec3 gravity = region < 0 || region == SeamLayout.SPACE
+				? null
+				: layout.gravity.airGravity(
+				middle.x,
+				middle.y,
+				middle.z,
+				layout.edgeRounding()
+		);
+
 		if (gravity == null || gravity.lengthSqr() < 1.0E-12) {
 			return null;
 		}
-		Vec3 offset = new Vec3(0.0, 1.0, 0.0).add(gravity.normalize()).scale(halfHeight);
+
+		Vec3 offset = new Vec3(0.0, 1.0, 0.0)
+				.add(gravity.normalize())
+				.scale(halfHeight);
+
 		return offset.lengthSqr() < 1.0E-10 ? null : offset;
 	}
 
@@ -123,36 +145,52 @@ public final class CrossingCarts {
 	 * diagonal, but there the camera tilt of the two faces is not the same: crossed at that place, the camera of the
 	 * rider jumped by 15 degrees. A cart that stands with no steps left crosses where it is, or it stayed in the wall.
 	 */
+
 	public static void crossWhenThere(AbstractMinecart cart) {
 		Held held = HELD.get(cart);
 		SeamLayout layout = SeamLayout.of(cart.level());
-		if (held == null || layout == null || !(cart.getBehavior() instanceof NewMinecartBehavior behavior)) {
+
+		if (held == null || layout == null) {
 			HELD.remove(cart);
 			return;
 		}
+
 		Vec3 middle = cart.getBoundingBox().getCenter();
-		boolean stands = behavior.lerpSteps.isEmpty() && behavior.currentLerpSteps.isEmpty() && cart.position().distanceToSqr(cart.oldPosition()) < 1.0E-8;
-		if (layout.crossingFace(middle.x, middle.y, middle.z, 0.0) < 0 && !stands && cart.tickCount - held.since <= MAX_HELD_TICKS) {
+
+		Vec3 oldPosition = new Vec3(cart.xo, cart.yo, cart.zo);
+
+		boolean stands = cart.position().distanceToSqr(oldPosition) < 1.0E-8;
+
+		if (layout.crossingFace(middle.x, middle.y, middle.z, 0.0) < 0
+				&& !stands
+				&& cart.tickCount - held.since <= MAX_HELD_TICKS) {
 			return;
 		}
+
 		HELD.remove(cart);
 		OVER_GAP.put(cart, cart.tickCount);
+
 		int[] m = layout.motion(held.from, held.to);
+
 		LocalPlayer player = Minecraft.getInstance().player;
+
 		if (player != null && cart.hasIndirectPassenger(player)) {
 			CubeFlight.carriedAcross(player, held.from, held.to, middle.y);
 		}
-		behavior.lerpSteps.replaceAll(step -> SeamCrossing.turnedStep(m, step, cart));
-		behavior.currentLerpSteps.replaceAll(step -> SeamCrossing.turnedStep(m, step, cart));
-		behavior.oldLerp = SeamCrossing.turnedStep(m, behavior.oldLerp, cart);
-		// Without steps left the cart is drawn with its own rotation, which was still the one of the old region.
-		NewMinecartBehavior.MinecartStep pose = SeamCrossing.turnedStep(m, new NewMinecartBehavior.MinecartStep(cart.position(), Vec3.ZERO, cart.getYRot(), cart.getXRot(), 0.0F), cart);
-		cart.setYRot(pose.yRot());
-		cart.setXRot(pose.xRot());
-		Vec3 old = cart.oldPosition();
-		cart.setPos(SeamCrossing.turnedFeet(m, cart, cart.position()));
-		cart.setOldPosAndRot(SeamCrossing.turnedFeet(m, cart, old), pose.yRot(), pose.xRot());
+
+		Vec3 old = new Vec3(cart.xo, cart.zo, cart.yo);
+		Vec3 current = cart.position();
+
+		Vec3 newPosition = SeamCrossing.turnedFeet(m, cart, current);
+		Vec3 newOldPosition = SeamCrossing.turnedFeet(m, cart, old);
+
+		cart.setPos(newPosition);
+
+		// En 1.21.1, cette méthode remet l'ancienne position
+		// et les anciennes rotations à la position actuelle.
+		cart.setOldPosAndRot();
 	}
+
 
 	private static final class Easing {
 		private final int since;
@@ -199,36 +237,45 @@ public final class CrossingCarts {
 	 */
 	public static void coast(AbstractMinecart cart) {
 		Easing easing = EASING.get(cart);
-		if (easing == null || !(cart.getBehavior() instanceof OldMinecartBehavior)) {
+
+		if (easing == null) {
 			return;
 		}
+
 		if (cart.tickCount - easing.since > MAX_TICKS) {
 			EASING.remove(cart);
 			return;
 		}
+
+		Vec3 oldPosition = new Vec3(cart.xo, cart.yo, cart.zo);
+
 		if (easing.stopped) {
-			var target = cart.getInterpolation().target();
-			if (target == null || target.position().equals(easing.beforeCoast)) {
+			if (cart.position().equals(easing.beforeCoast)) {
 				return;
 			}
+
 			easing.stopped = false;
 		}
-		Vec3 moved = cart.position().subtract(cart.oldPosition());
+
+		Vec3 moved = cart.position().subtract(oldPosition);
+
 		if (moved.lengthSqr() >= 1.0E-6 && easing.coasted == 0) {
 			easing.step = moved;
-		} else if (cart.getInterpolation().hasActiveInterpolation()) {
-			// An update came while the cart coasted.
-			easing.coasted = 0;
-		} else if (easing.coasted < MAX_COAST && easing.step.lengthSqr() >= 1.0E-6) {
+		} else if (easing.coasted < MAX_COAST
+				&& easing.step.lengthSqr() >= 1.0E-6) {
+
 			if (easing.coasted++ == 0) {
 				easing.beforeCoast = cart.position();
 			}
+
 			cart.setPos(cart.position().add(easing.step));
+
 		} else if (easing.coasted == MAX_COAST) {
 			easing.coasted = 0;
 			easing.step = Vec3.ZERO;
 			easing.stopped = true;
-			cart.moveOrInterpolateTo(easing.beforeCoast, cart.getYRot(), cart.getXRot());
+
+			cart.setPos(easing.beforeCoast);
 		}
 	}
 
@@ -237,14 +284,20 @@ public final class CrossingCarts {
 	 * for a side with no rail. On the last rail before the gap at an edge the cart then floated or sank by 0.15 blocks
 	 * and tilted half as much. The missing side goes on in a straight line instead.
 	 */
-	private static void endOfRail(MinecartRenderState state) {
-		if (state.posOnRail == null || state.frontPos == null || state.backPos == null || state.frontPos == state.backPos) {
+	private static void endOfRail(
+			Vec3 posOnRail,
+			@Nullable Vec3 frontPos,
+			@Nullable Vec3 backPos
+	) {
+		if (posOnRail == null || frontPos == null || backPos == null
+				|| frontPos.equals(backPos)) {
 			return;
 		}
-		if (state.frontPos == state.posOnRail) {
-			state.frontPos = state.posOnRail.scale(2.0).subtract(state.backPos);
-		} else if (state.backPos == state.posOnRail) {
-			state.backPos = state.posOnRail.scale(2.0).subtract(state.frontPos);
+
+		if (frontPos.equals(posOnRail)) {
+			frontPos = posOnRail.scale(2.0).subtract(backPos);
+		} else if (backPos.equals(posOnRail)) {
+			backPos = posOnRail.scale(2.0).subtract(frontPos);
 		}
 	}
 
@@ -292,49 +345,84 @@ public final class CrossingCarts {
 	 * curve of an edge onto a slope is drawn a little below the rail at the top of the slope, in the block below
 	 * that rail, and for a frame it was drawn with no rail: flat and turned around.
 	 */
-	private static void railBelowTop(AbstractMinecart cart, MinecartRenderState state) {
-		if (state.posOnRail != null || !(cart.getBehavior() instanceof OldMinecartBehavior behavior) || SeamLayout.of(cart.level()) == null) {
+	private static void railBelowTop(
+			AbstractMinecart cart,
+			double x,
+			double y,
+			double z,
+			Vec3[] positions
+	) {
+		if (SeamLayout.of(cart.level()) == null) {
 			return;
 		}
-		double y = state.y + 0.125;
-		Vec3 pos = behavior.getPos(state.x, y, state.z);
+
+		y += 0.125;
+
+		Vec3 pos = cart.getPos(x, y, z);
+
 		if (pos != null) {
-			Vec3 front = behavior.getPosOffs(state.x, y, state.z, 0.3F);
-			Vec3 back = behavior.getPosOffs(state.x, y, state.z, -0.3F);
-			state.posOnRail = pos;
-			state.frontPos = front == null ? pos : front;
-			state.backPos = back == null ? pos : back;
+			Vec3 front = cart.getPosOffs(x, y, z, 0.3F);
+			Vec3 back = cart.getPosOffs(x, y, z, -0.3F);
+
+			positions[0] = pos;
+			positions[1] = front == null ? pos : front;
+			positions[2] = back == null ? pos : back;
 		}
 	}
 
 	/** Points a cart of the old physics that crossed, until it is on a rail again, along its way; vanilla tilts it on a rail the same. */
-	public static void pose(AbstractMinecart cart, MinecartRenderState state) {
-		railBelowTop(cart, state);
-		endOfRail(state);
+	public static void pose(
+			AbstractMinecart cart,
+			Vec3[] railPositions,
+			float[] rotation
+	) {
+		railBelowTop(
+				cart,
+				cart.getX(),
+				cart.getY(),
+				cart.getZ(),
+				railPositions
+		);
+
+		endOfRail(
+				railPositions[0],
+				railPositions[1],
+				railPositions[2]
+		);
+
 		Easing easing = EASING.get(cart);
+
 		if (easing == null) {
 			return;
 		}
-		// The interpolation of vanilla stops between the updates of the server, so it does not tell when the way ends.
-		// The cart stays listed after it finds a rail, for coast().
-		easing.onRail |= state.posOnRail != null;
+
+		// The interpolation of vanilla stops between server updates.
+		easing.onRail |= railPositions[0] != null;
+
 		if (easing.onRail || cart.tickCount - easing.since > MAX_TICKS) {
 			return;
 		}
-		Vec3 way = acrossEdge(cart, cart.position().subtract(cart.oldPosition()));
-		// A tick without a move, while the client waits for the server, keeps the last pose. Vanilla drew it flat.
+
+		Vec3 oldPosition = new Vec3(cart.xo, cart.yo, cart.zo);
+
+		Vec3 way = acrossEdge(
+				cart,
+				cart.position().subtract(oldPosition)
+		);
+
 		if (way.lengthSqr() >= 1.0E-6) {
 			way = way.normalize();
-			// Vanilla points a cart along its rail, at times against the way it goes. The pose keeps the end it had,
-			// or the cart turned around on the way into the gap and again on the rail across, and its shading flipped.
+
 			if (easing.way != null && way.dot(easing.way) < 0.0) {
 				way = way.scale(-1.0);
 			}
+
 			easing.point(way);
 		}
+
 		if (!Float.isNaN(easing.yRot)) {
-			state.yRot = easing.yRot;
-			state.xRot = easing.xRot;
+			rotation[0] = easing.yRot;
+			rotation[1] = easing.xRot;
 		}
 	}
 }
