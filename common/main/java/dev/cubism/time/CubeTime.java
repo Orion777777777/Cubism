@@ -197,11 +197,43 @@ public final class CubeTime {
 	public static final class State {
 		private final Level level;
 
+		private int sampleOffset;
+
 		private final Int2IntOpenHashMap darkenByOffset = new Int2IntOpenHashMap();
 		private long darkenTick = Long.MIN_VALUE;
+		private long forcedTicks;
+		private boolean forced;
 
 		State(Level level) {
 			this.level = level;
+		}
+
+		private int offsetAt(long clockTicks, Vec3 pos) {
+			SeamLayout layout = SeamLayout.of(this.level);
+
+			return layout == null
+					? 0
+					: offsetTicks(layout, clockTicks, pos.x, pos.y, pos.z);
+		}
+
+		private long ticks(long clockTicks, int offset) {
+			return this.forced
+					? this.forcedTicks
+					: clockTicks + offset + this.sampleOffset;
+		}
+		public <T> T sampleAt(long ticks, Supplier<T> action) {
+			boolean previousForced = this.forced;
+			long previousTicks = this.forcedTicks;
+
+			this.forcedTicks = ticks;
+			this.forced = true;
+
+			try {
+				return action.get();
+			} finally {
+				this.forced = previousForced;
+				this.forcedTicks = previousTicks;
+			}
 		}
 
 		private int darken(int offset) {
@@ -216,29 +248,25 @@ public final class CubeTime {
 			);
 
 			return this.darkenByOffset.computeIfAbsent(key, k -> {
-				// Heure locale de cette face, en respectant le type de dimension.
-				long localTicks = CubeTime.clockTicks(this.level) + k;
+				this.sampleOffset = k;
 
-				float timeOfDay = this.level.dimensionType().timeOfDay(localTicks);
+				try {
+					long localTicks = this.ticks(
+							CubeTime.clockTicks(this.level),
+							k
+					);
 
-				// Facteur lié à la position du soleil.
-				float timeFactor = 0.5F + 2.0F * Mth.clamp(
-						Mth.cos(timeOfDay * ((float) Math.PI * 2.0F)),
-						-0.25F,
-						0.25F
-				);
+					float timeOfDay = this.level.dimensionType()
+							.timeOfDay(localTicks);
 
-				// Facteurs météorologiques vanilla.
-				float rainFactor = 1.0F
-						- this.level.getRainLevel(1.0F) * 5.0F / 16.0F;
+					float rain = this.level.getRainLevel(1.0F);
+					float thunder = this.level.getThunderLevel(1.0F);
 
-				float thunderFactor = 1.0F
-						- this.level.getThunderLevel(1.0F) * 5.0F / 16.0F;
-
-				// Formule vanilla de Level#updateSkyBrightness().
-				return (int) (
-						(1.0F - timeFactor * rainFactor * thunderFactor) * 11.0F
-				);
+					float light = this.level.getSkyDarken();
+					return (int) (15.0F - light);
+				} finally {
+					this.sampleOffset = 0;
+				}
 			});
 		}
 	}
