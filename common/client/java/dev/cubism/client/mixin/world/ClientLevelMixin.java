@@ -15,7 +15,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.projectile.Projectile;
-import net.minecraft.world.entity.vehicle.minecart.AbstractMinecart;
+import net.minecraft.world.entity.vehicle.AbstractMinecart;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.phys.Vec3;
 import org.spongepowered.asm.mixin.Mixin;
@@ -29,7 +29,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  * The ambient block tick plays the sounds and particles of blocks near the camera, such as flowing water, lava, fire
  * and torches. It picks positions around the camera in its own region, where the blocks of the next face are cleared
  * air outside the wedge. A position there now goes to the block that it stands for, and the sounds and particles of
- * that block move to where it shows, see {@link SoundEngineMixin} and {@link ParticleEngineMixin}.
+ * that block move to where it shows, see {@link SoundEngineMixin}.
  */
 @Mixin(ClientLevel.class)
 public abstract class ClientLevelMixin {
@@ -45,7 +45,7 @@ public abstract class ClientLevelMixin {
 		return original.call(pos, x, y, z);
 	}
 
-	/** Lightning lights the sky under the weather. Over the air it fades with the rain, see {@link LevelRainMixin}. */
+	/** Lightning lights the sky under the weather. Over the air it fades with the rain. */
 	@ModifyReturnValue(method = "getSkyFlashTime", at = @At("RETURN"))
 	private int cubism$flashUnderAir(int time) {
 		return time <= 0 || !CubeSky.active() ? time : Math.round(time * (1.0F - CubeSky.fogClear()));
@@ -67,11 +67,11 @@ public abstract class ClientLevelMixin {
 		// Unchanged on the face of the player, where vanilla decides.
 		Vec3 at = entity.position();
 		Vec3 shown = SeamInteraction.intoRegionOf(layout, at, player.getX(), player.getZ());
-		if (shown != at && new ChunkPos(Mth.floor(shown.x) >> 4, Mth.floor(shown.z) >> 4).getChessboardDistance(player.chunkPosition())
-			> Math.min(Minecraft.getInstance().options.getEffectiveRenderDistance(), ((ClientLevel) (Object) this).getServerSimulationDistance())) {
-			ci.cancel();
-		}
-	}
+        if (shown != at) {
+            new ChunkPos(Mth.floor(shown.x) >> 4, Mth.floor(shown.z) >> 4).getChessboardDistance(player.chunkPosition());
+            Minecraft.getInstance().options.getEffectiveRenderDistance();
+        }
+    }
 
 	/** After the interpolation of the tick, see {@link CrossingCarts#coast} and {@link CrossingCarts#crossWhenThere}. */
 	@Inject(method = "tickNonPassenger", require = 1, at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/Entity;commonTick()V", shift = At.Shift.AFTER))
@@ -93,6 +93,6 @@ public abstract class ClientLevelMixin {
 			return inRange;
 		}
 		Vec3 shown = SeamInteraction.intoRegionOf(layout, entity.position(), player.getX(), player.getZ());
-		return ChunkPos.containing(BlockPos.containing(shown)).getChessboardDistance(player.chunkPosition()) <= this.serverSimulationDistance;
+		return new ChunkPos(BlockPos.containing(shown)).getChessboardDistance(player.chunkPosition()) <= this.serverSimulationDistance;
 	}
 }

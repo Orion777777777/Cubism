@@ -5,6 +5,22 @@ plugins {
     id 'net.neoforged.moddev'
 }
 
+
+repositories {
+    exclusiveContent {
+        forRepository {
+            maven {
+                name = 'Modrinth'
+                url = uri('https://api.modrinth.com/maven')
+            }
+        }
+        filter {
+            includeGroup('maven.modrinth')
+        }
+    }
+}
+
+
 neoForge {
     neoFormVersion = neo_form_version
     // Automatically enable AccessTransformers if the file exists
@@ -81,4 +97,8 @@ configurations {
 dependencies {
     // client can use the classes compiled from main
     clientCompileOnly sourceSets.main.output
+
+    // Sodium : uniquement pour compiler common/client (les mixins de compat).
+    // Les loaders doivent fournir leur propre Sodium à l'exécution.
+    clientCompileOnly "maven.modrinth:sodium:mc1.21.1-0.6.13-neoforge"
 }

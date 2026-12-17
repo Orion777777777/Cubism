@@ -58,6 +58,19 @@ dependencyResolutionManagement {
             name = 'CaffeineMC'
             url = uri('https://maven.caffeinemc.net/releases')
         }
+
+        // Modrinth Maven : utilisé pour Sodium (groupe maven.modrinth uniquement)
+        exclusiveContent {
+            forRepository {
+                maven {
+                    name = 'Modrinth'
+                    url = uri('https://api.modrinth.com/maven')
+                }
+            }
+            filter {
+                includeGroup('maven.modrinth')
+            }
+        }
     }
 }
 
