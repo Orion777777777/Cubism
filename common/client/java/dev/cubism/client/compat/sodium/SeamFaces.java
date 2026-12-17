@@ -4,8 +4,6 @@ import dev.cubism.client.compat.iris.IrisFaceUniforms;
 import dev.cubism.client.compat.iris.IrisLink;
 import dev.cubism.client.compat.voxy.VoxyFaces;
 
-import com.mojang.renderpearl.api.commands.RenderPass;
-import com.mojang.renderpearl.api.textures.GpuSampler;
 import dev.cubism.client.SeamClient;
 import dev.cubism.client.compat.sodium.mixin.ViewportAccessor;
 import dev.cubism.cube.SeamLayout;
@@ -13,9 +11,12 @@ import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
 import java.util.function.Consumer;
+
+import net.caffeinemc.mods.sodium.client.gl.device.CommandList;
+import net.caffeinemc.mods.sodium.client.gl.device.RenderDevice;
 import net.caffeinemc.mods.sodium.client.render.chunk.ChunkRenderMatrices;
+import net.caffeinemc.mods.sodium.client.render.chunk.ChunkRenderer;
 import net.caffeinemc.mods.sodium.client.render.chunk.RenderSectionManager;
-import net.caffeinemc.mods.sodium.client.render.chunk.UniformBufferManager;
 import net.caffeinemc.mods.sodium.client.render.chunk.terrain.DefaultTerrainRenderPasses;
 import net.caffeinemc.mods.sodium.client.render.chunk.terrain.TerrainRenderPass;
 import net.caffeinemc.mods.sodium.client.render.chunk.translucent_sorting.SortBehavior;
@@ -23,11 +24,8 @@ import net.caffeinemc.mods.sodium.client.render.chunk.translucent_sorting.trigge
 import net.caffeinemc.mods.sodium.client.render.viewport.CameraTransform;
 import net.caffeinemc.mods.sodium.client.render.viewport.Viewport;
 import net.caffeinemc.mods.sodium.client.render.viewport.frustum.Frustum;
-import net.caffeinemc.mods.sodium.client.util.FogParameters;
 import net.minecraft.client.Camera;
 import net.minecraft.client.multiplayer.ClientLevel;
-import net.minecraft.client.renderer.chunk.ChunkSectionLayerGroup;
-import net.minecraft.client.renderer.oit.OitStage;
 import net.caffeinemc.mods.sodium.client.render.chunk.RenderSection;
 import net.caffeinemc.mods.sodium.client.render.chunk.lists.ChunkRenderList;
 import net.caffeinemc.mods.sodium.client.render.chunk.region.RenderRegion;
@@ -35,8 +33,6 @@ import net.caffeinemc.mods.sodium.client.util.iterator.ByteIterator;
 import dev.cubism.client.render.SeamRenderer;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.blockentity.BlockEntityRenderDispatcher;
-import net.minecraft.client.renderer.blockentity.state.BlockEntityRenderState;
-import net.minecraft.client.renderer.state.level.LevelRenderState;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Matrix4f;
@@ -52,7 +48,6 @@ public final class SeamFaces {
 	/** The faces and space, whose chunks are empty but hold the entities and blocks around a camera there. */
 	private static final int FACES = SeamLayout.SPACE + 1;
 	private static final RenderSectionManager[] managers = new RenderSectionManager[FACES];
-	private static final UniformBufferManager[] uniforms = new UniformBufferManager[FACES];
 	private static final Vector3d[] position = new Vector3d[FACES];
 	private static final int[][] motion = new int[FACES][];
 	private static final boolean[] drawn = new boolean[FACES];
@@ -60,11 +55,6 @@ public final class SeamFaces {
 	private static final Vector3d[][] seen = new Vector3d[2][FACES];
 	private static final Matrix4f[][] lastCull = new Matrix4f[2][FACES];
 	private static final float[][] lastFog = new float[2][FACES];
-	/**
-	 * Sodium 0.9.4 added the camera to {@code UniformBufferManager.update}, and the builds before it take only the
-	 * matrices and the fog. The jar is compiled against one of them, so the call goes through the one that exists.
-	 */
-	private static final MethodHandle UPDATE_UNIFORMS = updateUniforms();
 
 	private static @Nullable ClientLevel level;
 	private static int renderDistance;
@@ -117,75 +107,75 @@ public final class SeamFaces {
 
 	public static int faceOfCamera(Camera camera) {
 		SeamLayout layout = SeamClient.layout;
-		return layout == null ? 0 : layout.regionOfX((int) Math.floor(camera.position().x));
+		return layout == null ? 0 : layout.regionOfX((int) Math.floor(camera.getPosition().x));
 	}
 
 	public static RenderSectionManager manager(int face) {
 		if (managers[face] == null) {
-			managers[face] = new RenderSectionManager(level, renderDistance, sortBehavior);
-			uniforms[face] = new UniformBufferManager(level, renderDistance);
-		}
-		return managers[face];
-	}
+			if (level == null) {
+				throw new IllegalStateException("ClientLevel is null");
+			}
 
-	public static UniformBufferManager uniforms(int face) {
-		manager(face);
-		return uniforms[face];
+			try (CommandList commandList = RenderDevice.INSTANCE.createCommandList()) {
+				managers[face] = new RenderSectionManager(
+						level,
+						renderDistance,
+						commandList
+				);
+
+				commandList.flush();
+			}
+		}
+
+		return managers[face];
 	}
 
 	public static @Nullable RenderSectionManager existing(int face) {
 		return managers[face];
 	}
 
-	/** Destroys every manager but the one that Sodium destroys itself, and forgets all of them. */
+	/**
+	 * Destroys every manager but the one that Sodium destroys itself,
+	 * and forgets all of them.
+	 */
 	public static void destroyAllBut(@Nullable RenderSectionManager keep) {
 		for (int f = 0; f < FACES; f++) {
 			if (managers[f] != null && managers[f] != keep) {
 				managers[f].destroy();
-				uniforms[f].delete();
 			}
+
 			managers[f] = null;
-			uniforms[f] = null;
 			drawn[f] = false;
 			position[f] = null;
+
 			for (int s = 0; s < 2; s++) {
 				seen[s][f] = null;
 				lastCull[s][f] = null;
 			}
 		}
+
 		primary = -1;
 		level = null;
 	}
 
 	/**
-	 * Puts every manager into the Iris shadow state. Iris enters only the manager that was primary when its shadow pass began,
-	 * so a manager that becomes primary inside that pass would cull for the shadow camera into its main lists and draw empty shadow lists.
+	 * Begins the Iris shadow scope.
 	 */
 	public static void beginShadowScope() {
-		if (SeamClient.IRIS && IrisLink.shadowsActive()) {
-			IrisLink.setShadowScope(managers, uniforms, true);
-		}
+		// TODO: Reimplement Iris shadow scope handling.
 	}
 
-	/** Takes every manager out of the Iris shadow state. */
+	/**
+	 * Ends the Iris shadow scope.
+	 */
 	public static void endShadowScope() {
-		if (SeamClient.IRIS) {
-			IrisLink.setShadowScope(managers, uniforms, false);
-		}
+		// TODO: Reimplement Iris shadow scope handling.
 	}
 
 	public static void forEachManager(Consumer<RenderSectionManager> action) {
 		for (RenderSectionManager manager : managers) {
 			if (manager != null) {
 				action.accept(manager);
-			}
-		}
-	}
-
-	public static void endFrame() {
-		for (int f = 0; f < FACES; f++) {
-			if (f != primary && uniforms[f] != null) {
-				uniforms[f].endFrame();
 			}
 		}
 	}
@@ -233,71 +223,102 @@ public final class SeamFaces {
 	}
 
 	/** Runs the frame of Sodium for every face but the primary one, from the position that the camera has there. */
-	public static void drive(Camera camera, Viewport viewport, FogParameters fog, boolean occlusion, boolean immediately,
-		Matrix4f cullMatrix, int maxUpdates) {
+	public static void drive(
+			Camera camera,
+			Viewport viewport,
+			boolean occlusion,
+			boolean immediately,
+			Matrix4f cullMatrix,
+			int maxUpdates
+	) {
 		SeamLayout layout = SeamClient.layout;
+
 		boolean shadow = SeamClient.IRIS && IrisLink.shadowsActive();
 		int s = shadow ? 1 : 0;
-		if (shadow) {
-			IrisLink.setShadowScope(managers, uniforms, true);
-		}
+
 		for (int f = 0; f < FACES; f++) {
 			drawn[f] = false;
-			// A manager exists once a chunk of its face loads. After a login or a reload in space none has, and Voxy draws
-			// its levels of detail from inside the manager, so the faces would show none until chunks load on the ground.
-			RenderSectionManager manager = layout != null && SeamClient.VOXY && f != primary ? manager(f) : managers[f];
+
+			RenderSectionManager manager =
+					layout != null && SeamClient.VOXY && f != primary
+							? manager(f)
+							: managers[f];
+
 			if (layout == null || manager == null || f == primary) {
 				continue;
 			}
+
 			int[] m = layout.motion(f, primary);
-			if (m[4] == -1 && !SeamClient.seesOpposite(layout, camera.position(), renderDistance * 16.0) || SeamClient.faceHidden(layout, camera.position(), f)) {
+
+			Vec3 cameraPosition = camera.getPosition();
+
+			if (m[4] == -1
+					&& !SeamClient.seesOpposite(
+					layout, cameraPosition, renderDistance * 16.0
+			)
+					|| SeamClient.faceHidden(layout, cameraPosition, f)) {
 				continue;
 			}
-			Vector3d p = foldedCamera(m, camera.position());
-			double reach = (f == SeamLayout.SPACE ? SeamLayout.SPACE_HALF : layout.spacing / 2.0) + renderDistance * 16.0;
-			// Voxy loads the whole row of faces, so from space it draws the far levels of detail of a face that no chunk reaches.
-			if (!(SeamClient.VOXY && SeamClient.faceFarView(layout, camera.position())) && (Math.abs(p.x - layout.offsetX(f)) > reach || Math.abs(p.z) > reach)) {
+
+			Vector3d p = foldedCamera(m, cameraPosition);
+
+			double reach = (f == SeamLayout.SPACE
+					? SeamLayout.SPACE_HALF
+					: layout.spacing / 2.0) + renderDistance * 16.0;
+
+			if (!(SeamClient.VOXY
+					&& SeamClient.faceFarView(layout, cameraPosition))
+					&& (Math.abs(p.x - layout.offsetX(f)) > reach
+					|| Math.abs(p.z) > reach)) {
 				continue;
 			}
+
 			working = f;
-			UniformBufferManager ubm = uniforms[f];
-			Frustum frustum = new FoldedFrustum(((ViewportAccessor) (Object) viewport).cubism$frustum(), m);
+
+			Frustum frustum = new FoldedFrustum(
+					((ViewportAccessor) (Object) viewport).cubism$frustum(),
+					m
+			);
+
 			Viewport folded = new Viewport(frustum, p);
 
 			Vector3d last = seen[s][f];
 			boolean moved = last == null || !last.equals(p);
-			if (moved || lastCull[s][f] == null || !cullMatrix.equals(lastCull[s][f], 1.0E-4F) || fog.cullDistance() != lastFog[s][f]) {
-				manager.notifyChangedCamera();
-			}
-			if (lastCull[s][f] == null) {
-				lastCull[s][f] = new Matrix4f();
-			}
-			lastCull[s][f].set(cullMatrix);
-			lastFog[s][f] = fog.cullDistance();
 
-			manager.prepareFrame(p);
-			ubm.prepareFrame();
 			if (moved && last != null) {
 				manager.processGFNIMovement(new CameraMovement(last, p));
 			}
+
 			seen[s][f] = p;
 			position[f] = p;
 			motion[f] = m;
 
-			for (int i = 0; i < maxUpdates; i++) {
-				manager.prepareRender();
-				manager.prepareRenderTrees(folded, fog, occlusion);
-				manager.cleanupAndFlip(ubm);
-				manager.updateChunks(folded, immediately);
-				manager.processChunkBuilds(folded, ubm);
-				if (!manager.needsUpdate()) {
-					break;
-				}
-			}
-			manager.finalizeRenderLists(camera, folded, fog, immediately);
+			// Met à jour la position de caméra connue par Sodium.
+			manager.updateCameraState(p, camera);
+
+			/*
+			 * TODO : fournir le bon état spectator.
+			 * Sodium 0.6.13 utilise ce paramètre pour son culling.
+			 */
+			boolean spectator = false;
+
+			// Construit les listes de rendu visibles.
+			manager.update(camera, folded, spectator);
+
+			// Planifie les tâches de construction des chunks.
+			manager.updateChunks(immediately);
+
+			// Récupère les résultats des constructions.
+			manager.uploadChunks();
+
+			// Met à jour les régions et le cache.
+			manager.cleanupAndFlip();
+
 			manager.tickVisibleRenders();
+
 			drawn[f] = true;
 		}
+
 		working = -1;
 	}
 
@@ -306,70 +327,72 @@ public final class SeamFaces {
 		return new ChunkRenderMatrices(matrices.projection(), new Matrix4f(matrices.modelView()).mul(turn));
 	}
 
-	public static void prepareRendering(ChunkRenderMatrices matrices, boolean indexed) {
-		for (int f = 0; f < FACES; f++) {
-			if (drawn[f]) {
-				Vector3d p = position[f];
-				managers[f].prepareChunkRendering(folded(matrices, motion[f]), p.x, p.y, p.z, indexed);
-			}
-		}
+	private enum FaceRenderGroup {
+		OPAQUE,
+		TRANSLUCENT
 	}
 
-	private static MethodHandle updateUniforms() {
-		MethodHandles.Lookup lookup = MethodHandles.publicLookup();
-		try {
-			return lookup.findVirtual(UniformBufferManager.class, "update",
-				MethodType.methodType(void.class, ChunkRenderMatrices.class, FogParameters.class, CameraTransform.class));
-		} catch (NoSuchMethodException e) {
-			try {
-				MethodHandle update = lookup.findVirtual(UniformBufferManager.class, "update",
-					MethodType.methodType(void.class, ChunkRenderMatrices.class, FogParameters.class));
-				return MethodHandles.dropArguments(update, 3, CameraTransform.class);
-			} catch (ReflectiveOperationException e2) {
-				throw new IllegalStateException("No UniformBufferManager.update that Cubism knows in this Sodium", e2);
-			}
-		} catch (IllegalAccessException e) {
-			throw new IllegalStateException(e);
-		}
-	}
-
-	private static void updateUniforms(UniformBufferManager ubm, ChunkRenderMatrices matrices, FogParameters fog, Vector3d camera) {
-		try {
-			UPDATE_UNIFORMS.invokeExact(ubm, matrices, fog, new CameraTransform(camera.x, camera.y, camera.z));
-		} catch (Throwable e) {
-			throw new IllegalStateException(e);
-		}
-	}
-
-	public static void draw(RenderPass renderPass, ChunkSectionLayerGroup group, ChunkRenderMatrices matrices, GpuSampler sampler,
-		@Nullable OitStage stage, FogParameters fog, boolean sorting) {
-		// The shadow pass needs them too: the pack lays the water caustics out on the world x and z of each shadow vertex.
+	public static void draw(
+			FaceRenderGroup group,
+			ChunkRenderMatrices matrices
+	) {
 		boolean faceUniforms = SeamClient.IRIS;
-		for (int f : group == ChunkSectionLayerGroup.TRANSLUCENT ? farthestFirst() : ALL_FACES) {
-			if (!drawn[f]) {
-				continue;
+
+		int[] faces = group == FaceRenderGroup.TRANSLUCENT
+				? farthestFirst()
+				: ALL_FACES;
+
+		try {
+			for (int f : faces) {
+				if (!drawn[f]) {
+					continue;
+				}
+
+				if (faceUniforms) {
+					IrisFaceUniforms.beginFace(motion[f]);
+				}
+
+				working = f;
+
+				ChunkRenderMatrices turned = folded(matrices, motion[f]);
+				Vector3d p = position[f];
+
+				RenderSectionManager manager = managers[f];
+
+				if (manager == null) {
+					continue;
+				}
+
+				if (group == FaceRenderGroup.OPAQUE) {
+					manager.renderLayer(
+							turned,
+							DefaultTerrainRenderPasses.SOLID,
+							p.x, p.y, p.z
+					);
+
+					manager.renderLayer(
+							turned,
+							DefaultTerrainRenderPasses.CUTOUT,
+							p.x, p.y, p.z
+					);
+
+				} else if (group == FaceRenderGroup.TRANSLUCENT) {
+					manager.renderLayer(
+							turned,
+							DefaultTerrainRenderPasses.TRANSLUCENT,
+							p.x, p.y, p.z
+					);
+				}
 			}
+		} finally {
+			working = -1;
+
 			if (faceUniforms) {
-				IrisFaceUniforms.beginFace(motion[f]);
-			}
-			working = f;
-			ChunkRenderMatrices turned = folded(matrices, motion[f]);
-			Vector3d p = position[f];
-			RenderSectionManager manager = managers[f];
-			UniformBufferManager ubm = uniforms[f];
-			updateUniforms(ubm, turned, fog, p);
-			if (group == ChunkSectionLayerGroup.OPAQUE) {
-				drawPass(manager, ubm, turned, DefaultTerrainRenderPasses.SOLID, p, fog, sorting, renderPass, sampler, stage);
-				drawPass(manager, ubm, turned, DefaultTerrainRenderPasses.CUTOUT, p, fog, sorting, renderPass, sampler, stage);
-			} else if (group == ChunkSectionLayerGroup.TRANSLUCENT) {
-				drawPass(manager, ubm, turned, DefaultTerrainRenderPasses.TRANSLUCENT, p, fog, sorting, renderPass, sampler, stage);
+				IrisFaceUniforms.endFaces();
 			}
 		}
-		working = -1;
-		if (faceUniforms) {
-			IrisFaceUniforms.endFaces();
-		}
-		if (group == ChunkSectionLayerGroup.OPAQUE && afterOpaque != null) {
+
+		if (group == FaceRenderGroup.OPAQUE && afterOpaque != null) {
 			afterOpaque.run();
 		}
 	}
@@ -400,10 +423,19 @@ public final class SeamFaces {
 		return order;
 	}
 
-	private static void drawPass(RenderSectionManager manager, UniformBufferManager ubm, ChunkRenderMatrices matrices, TerrainRenderPass pass,
-		Vector3d p, FogParameters fog, boolean sorting, RenderPass renderPass, GpuSampler sampler, @Nullable OitStage stage) {
-		manager.getChunkRenderer().render(matrices, manager.getRenderLists(), pass, new CameraTransform(p.x, p.y, p.z), fog, sorting,
-			renderPass, sampler, ubm.getUniformBuffer(), ubm.getSectionTimeInfo(), stage);
+	private static void drawPass(
+			RenderSectionManager manager,
+			ChunkRenderMatrices matrices,
+			TerrainRenderPass pass,
+			Vector3d p
+	) {
+		manager.renderLayer(
+				matrices,
+				pass,
+				p.x,
+				p.y,
+				p.z
+		);
 	}
 
 	/**

@@ -3,9 +3,10 @@ package dev.cubism.compat;
 import java.util.List;
 import java.util.Set;
 import dev.cubism.platform.Platform;
-import org.objectweb.asm.tree.ClassNode;
 import org.spongepowered.asm.mixin.extensibility.IMixinConfigPlugin;
 import org.spongepowered.asm.mixin.extensibility.IMixinInfo;
+import org.objectweb.asm.tree.ClassNode;
+
 
 /**
  * Applies the mixins of one integration only when its mod is loaded, as their targets do not exist otherwise. The mixin
@@ -14,19 +15,12 @@ import org.spongepowered.asm.mixin.extensibility.IMixinInfo;
  */
 public final class CompatMixinPlugin implements IMixinConfigPlugin {
 	private boolean modLoaded;
-	private boolean irisLegacy;
-
-	/** Iris 1.11 is still the one for Voxy, and some of the code that Cubism hooks into changed in 1.12. */
-	public static boolean irisBefore112() {
-		return Platform.INSTANCE.isModVersionBelow("iris", "1.12.0");
-	}
 
 	@Override
 	public void onLoad(String mixinPackage) {
 		String mod = mixinPackage.substring(0, mixinPackage.lastIndexOf('.'));
 		String id = mod.substring(mod.lastIndexOf('.') + 1);
 		this.modLoaded = Platform.INSTANCE.isModLoaded(id) || Platform.INSTANCE.isModLoaded(id.replace('_', '-'));
-		this.irisLegacy = this.modLoaded && id.equals("iris") && irisBefore112();
 	}
 
 	@Override
@@ -36,10 +30,6 @@ public final class CompatMixinPlugin implements IMixinConfigPlugin {
 
 	@Override
 	public boolean shouldApplyMixin(String targetClassName, String mixinClassName) {
-		// Iris 1.11 binds the loose uniforms in ExtendedShader and has no renderShadowPass. The mixins for it come from getMixins.
-		if (this.irisLegacy && (mixinClassName.endsWith(".IrisShaderBindingsMixin") || mixinClassName.endsWith(".IrisShadowRendererMixin"))) {
-			return false;
-		}
 		return this.modLoaded;
 	}
 
@@ -48,9 +38,7 @@ public final class CompatMixinPlugin implements IMixinConfigPlugin {
 
 	@Override
 	public List<String> getMixins() {
-		// Not in the JSON: Mixin loads every listed class before it asks shouldApplyMixin, and these target code that
-		// only Iris 1.11 has.
-		return this.irisLegacy ? List.of("IrisExtendedShaderMixin", "IrisShadowRenderer1117Mixin") : null;
+		return null;
 	}
 
 	@Override
